@@ -1196,7 +1196,7 @@ const OPT = {
   use_fa:[["yes","使用（保安器台に取付）"],["no","使用しない"]],
   fa_splitter:[["no","なし"],["exist_2sp","既設2分配器（流用）"],["sp_2cw","2分配器WP SP2CW"],["sp_2cdw","2分配器WP SP2CDW（全通電）"],["sp_3cw","3分配器WP SP3CW"]],
   fa_splitter_pos:[["instead","FAの代わり"],["after","FAの後ろ"]],
-  ext_power_conn:[["splitter_2","2分配器使用（メイン）"],["direct","電源部IN/OUT直結"]],
+  ext_power_conn:[["splitter_2","屋外2分配（SP2CW）"],["splitter_3","屋外3分配（SP3CW）"],["direct","電源部IN/OUT直結"]],
   att_main:[["no","なし"],["att_w3","ATTW3 (-3dB)"],["att_w6","ATTW6 (-6dB)"],["att_w10","ATTW10 (-10dB)"]],
   att_46:[["no","なし"],["att_w3","ATTW3 (-3dB)"],["att_w6","ATTW6 (-6dB)"],["att_w10","ATTW10 (-10dB)"]],
   att_50:[["no","なし"],["att_w3","ATTW3 (-3dB)"],["att_w6","ATTW6 (-6dB)"],["att_w10","ATTW10 (-10dB)"]],
@@ -1273,7 +1273,7 @@ const GENBA_SCHEMA_VER = 1;
 const APP_NAME_SHORT = "現場入力";
 /* 版は「増えていくだけの通し番号」。メイン（積算・図面）と同じ番号体系で、
    番号が小さいほうが古い。 */
-const APP_VERSION = "185";
+const APP_VERSION = "186";
 function photoContentId(dataUri){
   if(!dataUri || typeof dataUri !== "string") return "";
   let a = 5381, b = 0;
@@ -2653,7 +2653,7 @@ const SECTIONS = [
     {id:"indoor_wire", type:"seg", label:"宅内配線（家の中）", hint:"分配器から各部屋への配線を、新規=張替（赤・積算に計上）／既存を流用（黒・計上なし）で選択。基本は既存利用。新規分の長さは下の「宅内 新規分」で指定。"},
     {id:"use_fa", type:"seg", label:"FA中継"},
     {id:"fa_splitter", type:"select", label:"FA接続部の分配", show:m=>m.is_catv==="yes"&&m.power_pos!=="outside",
-     hint:"FA接続部（保安器台のところ）に分配器が入る現場で選びます。1口は壁→宅内分配器へ、残りは「別系統へ」として図面に出ます。「既設2分配器（流用）」＝保安器の所にもとからある2分配器につなぐとき。FA（中継）は図面に出ず、材料費も取付費も乗りません。外部電源のときは、そこに2分配器WPが入るのでこの欄は出ません。"},
+     hint:"FA接続部（保安器台のところ）に分配器が入る現場で選びます。1口は壁→宅内分配器へ、残りは「別系統へ」として図面に出ます。「既設2分配器（流用）」＝保安器の所にもとからある2分配器につなぐとき。FA（中継）は図面に出ず、材料費も取付費も乗りません。外部電源のときは、外部電源 接続で選ぶためこの欄は出ません。"},
     {id:"fa_splitter_pos", type:"seg", label:"分配器の位置",
      show:m=>m.is_catv==="yes"&&m.power_pos!=="outside"&&m.fa_splitter!=="no"&&m.use_fa==="yes",
      hint:"FAの代わり＝保安器台に分配器を付ける（FA中継は図面に出ません）／FAの後ろ＝増幅器アウト→FA中継→分配器→壁"},
@@ -3040,7 +3040,7 @@ function renderTvRows(){
 // 既定色から変えた時だけ wire_overrides に記録（未記録なら図面側の自然既定色）。
 // index.html の系統図と同じ4分岐で「実際に存在する配線」だけを列挙する。
 //  増幅器から先の経路（電源構成で変化）:
-//   ① 外部電源(2分配器)      : 増幅器→2分配器WP→壁→分配器            (amp_to_wpsp / wpsp_to_wall / wall_to_sp)
+//   ① 外部電源(2・3分配器)   : 増幅器→分配器WP→壁→分配器            (amp_to_wpsp / wpsp_to_wall / wall_to_sp)
 //   ② 外部電源(IN/OUT直結)    : 増幅器→電源部BOX→壁→分配器           (amp_to_pwbox / pwbox_to_wall / wall_to_sp)
 //   ③ CATV＋FA使用(電源が屋外でない): 増幅器→FA→壁抜け→宅内分配器     (out_to_fa / fa_indoor)
 //   ④ 通常                    : 増幅器→壁→分配器                     (out_to_wall / wall_to_sp)
@@ -3062,10 +3062,11 @@ function wireEntries(){
   if(m.bs_cs==="yes") list.push({key:"bs_mixer", label:"BS→混合器", def:false});
   // 引込線（撤去しない場合のみ図示）
   if(m.remove_drop==="no") list.push({key:"drop_line", label:"引込線", def:true});
-  // 増幅器→（FA/2分配器WP/電源部BOX/壁）→ 宅内分配器
+  // 増幅器→（FA/分配器WP/電源部BOX/壁）→ 宅内分配器
   if(isOutside && !direct){
-    list.push({key:"amp_to_wpsp",  label:"増幅器→2分配器WP", def:false});
-    list.push({key:"wpsp_to_wall", label:"2分配器WP→壁（外壁貫通）", def:outerExist});
+    const sp = m.ext_power_conn === "splitter_3" ? "3分配器WP" : "2分配器WP";
+    list.push({key:"amp_to_wpsp",  label:"増幅器→" + sp, def:false});
+    list.push({key:"wpsp_to_wall", label:sp + "→壁（外壁貫通）", def:outerExist});
     list.push({key:"wall_to_sp",   label:"壁→宅内分配器", def:false});
   } else if(isOutside && direct){
     list.push({key:"amp_to_pwbox", label:"増幅器→電源部BOX", def:false});
@@ -11650,7 +11651,7 @@ const SP_LABELS_MATERIAL = [
   "サイドベース SB22S", "サイドベース SB3230",
   "マスト 25A 1.6m", "マスト 32A 1.8m",
   "ラインブースター UB18L", "増幅器 3UB43-A04",
-  "2分配器WP SP2CW", "ハイパスフィルター",
+  "2分配器WP SP2CW", "3分配器WP SP3CW", "ハイパスフィルター",
   "同軸ケーブル S5CFB", "雑材・消耗品",
   "納品書", "荷姿・全体", "数量確認", "型番確認", "外観確認"
 ];
